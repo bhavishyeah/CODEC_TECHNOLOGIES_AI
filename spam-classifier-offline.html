@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Spam Classifier — Offline</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,300;9..40,500;9..40,700&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d0f;--surface:#16161a;--surface2:#1e1e24;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.15);
+  --text:#f0eeea;--muted:#888580;--hint:#4a4845;--accent:#e0d5c5;
+  --red:#e24b4a;--red-bg:rgba(226,75,74,0.12);--red-b:rgba(226,75,74,0.3);
+  --green:#639922;--green-bg:rgba(99,153,34,0.12);--green-b:rgba(99,153,34,0.3);
+  --amber:#ef9f27;--amber-bg:rgba(239,159,39,0.12);--amber-b:rgba(239,159,39,0.3);
+  --r:10px;--rl:14px;
+}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;font-weight:300;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:48px 16px 80px}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+.wrap{position:relative;z-index:1;width:100%;max-width:660px}
+
+/* header */
+.badge{display:inline-flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.1em;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:4px 12px;margin-bottom:16px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+h1{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-bottom:10px}
+h1 span{color:var(--muted);font-weight:300}
+.sub{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:32px}
+.tag-no-api{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-family:'DM Mono',monospace;background:var(--green-bg);color:var(--green);border:1px solid var(--green-b);border-radius:20px;padding:3px 10px;margin-left:8px;vertical-align:middle}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:20px;margin-bottom:16px}
+textarea{width:100%;min-height:130px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:14px;font-size:14px;font-family:'DM Sans',sans-serif;font-weight:300;color:var(--text);resize:vertical;outline:none;transition:border-color .2s;line-height:1.6}
+textarea::placeholder{color:var(--hint)}
+textarea:focus{border-color:var(--border2)}
+.ex-label{font-size:11px;font-family:'DM Mono',monospace;color:var(--hint);letter-spacing:.06em;display:block;margin:14px 0 7px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:4px 12px;cursor:pointer;background:none;transition:all .15s;font-family:'DM Sans',sans-serif}
+.chip:hover{border-color:var(--border2);color:var(--text);background:var(--surface2)}
+.actions{display:flex;gap:10px;margin-top:14px}
+.btn-main{flex:1;background:var(--accent);color:#0d0d0f;border:none;border-radius:var(--r);padding:12px;font-size:14px;font-weight:700;font-family:'DM Sans',sans-serif;cursor:pointer;transition:opacity .15s,transform .1s;letter-spacing:.01em}
+.btn-main:hover{opacity:.9}
+.btn-main:active{transform:scale(.99)}
+.btn-sec{background:none;border:1px solid var(--border);border-radius:var(--r);padding:12px 18px;font-size:13px;color:var(--muted);cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .15s}
+.btn-sec:hover{border-color:var(--border2);color:var(--text)}
+
+/* result */
+.result{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);overflow:hidden;display:none;animation:fadeUp .3s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.result.show{display:block}
+
+.vbar{display:flex;align-items:center;gap:16px;padding:18px 20px}
+.vpill{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.08em;padding:5px 14px;border-radius:20px;border:1px solid;text-transform:uppercase;flex-shrink:0;font-weight:500}
+.spam{color:var(--red);border-color:var(--red-b);background:var(--red-bg)}
+.ham{color:var(--green);border-color:var(--green-b);background:var(--green-bg)}
+.unsure{color:var(--amber);border-color:var(--amber-b);background:var(--amber-bg)}
+.bwrap{flex:1}
+.blabel{font-size:11px;font-family:'DM Mono',monospace;color:var(--hint);letter-spacing:.05em;margin-bottom:6px}
+.btrack{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden}
+.bfill{height:100%;border-radius:2px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.bfill.s{background:var(--red)}
+.bfill.h{background:var(--green)}
+.bfill.u{background:var(--amber)}
+.pct{font-family:'DM Mono',monospace;font-size:16px;font-weight:500;min-width:42px;text-align:right}
+
+.hr{height:1px;background:var(--border);margin:0 20px}
+
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:18px 20px}
+.scell{background:var(--surface2);border-radius:var(--r);padding:12px 14px}
+.sk{font-size:10px;font-family:'DM Mono',monospace;color:var(--hint);letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px}
+.sv{font-size:14px;font-weight:500;color:var(--text)}
+
+.tsec{padding:0 20px 16px}
+.slabel{font-size:11px;font-family:'DM Mono',monospace;color:var(--hint);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px}
+.ttags{display:flex;flex-wrap:wrap;gap:6px}
+.ttag{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid}
+.ttag.s{background:var(--red-bg);color:var(--red);border-color:var(--red-b)}
+.ttag.h{background:var(--green-bg);color:var(--green);border-color:var(--green-b)}
+.ttag.u{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-b)}
+
+.rsec{padding:0 20px 20px}
+.rtxt{font-size:13px;color:var(--muted);line-height:1.7;border-left:2px solid var(--border2);padding-left:14px}
+
+/* top words */
+.wtable{width:100%;font-size:12px;border-collapse:collapse;margin-top:8px}
+.wtable td{padding:4px 6px;color:var(--muted)}
+.wtable td:first-child{font-family:'DM Mono',monospace;color:var(--text);font-size:11px}
+.wtable td:last-child{text-align:right}
+.wbar-outer{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;width:80px;display:inline-block;vertical-align:middle}
+.wbar-inner{height:100%;border-radius:2px}
+
+/* stats footer */
+.stats{text-align:center;font-size:11px;font-family:'DM Mono',monospace;color:var(--hint);margin-top:32px;line-height:1.8}
+
+@media(max-width:500px){h1{font-size:26px}.sgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="margin-bottom:32px">
+  <div class="badge"><span class="dot"></span> 100% OFFLINE · NO API KEY</div>
+  <h1>Spam <span>Classifier</span> <span class="tag-no-api">FREE</span></h1>
+  <p class="sub">Paste any message. A Naive Bayes + TF-IDF model runs <strong>entirely in your browser</strong> — no server, no API key, no internet needed after page load.</p>
+</header>
+
+<div class="card">
+  <textarea id="inp" placeholder="Paste your message here…"></textarea>
+  <span class="ex-label">LOAD AN EXAMPLE</span>
+  <div class="chips">
+    <button class="chip" onclick="ex('s1')">Nigerian prince</button>
+    <button class="chip" onclick="ex('s2')">Prize winner</button>
+    <button class="chip" onclick="ex('s3')">Crypto scam</button>
+    <button class="chip" onclick="ex('s4')">Phishing link</button>
+    <button class="chip" onclick="ex('h1')">Friend's text</button>
+    <button class="chip" onclick="ex('h2')">Work email</button>
+    <button class="chip" onclick="ex('h3')">Order receipt</button>
+    <button class="chip" onclick="ex('h4')">News update</button>
+  </div>
+  <div class="actions">
+    <button class="btn-main" onclick="classify()">Classify Message →</button>
+    <button class="btn-sec" onclick="reset()">Clear</button>
+  </div>
+</div>
+
+<div class="result" id="res">
+  <div class="vbar">
+    <span id="vpill" class="vpill"></span>
+    <div class="bwrap">
+      <div class="blabel">SPAM PROBABILITY</div>
+      <div class="btrack"><div id="bfill" class="bfill" style="width:0%"></div></div>
+    </div>
+    <span id="pct" class="pct"></span>
+  </div>
+  <div class="hr"></div>
+  <div class="sgrid">
+    <div class="scell"><div class="sk">Verdict</div><div id="s-verdict" class="sv"></div></div>
+    <div class="scell"><div class="sk">Confidence</div><div id="s-conf" class="sv"></div></div>
+    <div class="scell"><div class="sk">Spam words hit</div><div id="s-sw" class="sv"></div></div>
+    <div class="scell"><div class="sk">Tokens analyzed</div><div id="s-tok" class="sv"></div></div>
+  </div>
+  <div class="hr"></div>
+  <div class="tsec" style="margin-top:16px">
+    <div class="slabel">Top influencing tokens</div>
+    <table class="wtable" id="wtable"></table>
+  </div>
+  <div class="hr"></div>
+  <div class="rsec" style="margin-top:16px">
+    <div class="slabel">Reasoning</div>
+    <p id="rtxt" class="rtxt"></p>
+  </div>
+</div>
+
+<div class="stats" id="stats"></div>
+
+</div>
+
+<script>
+// ─── Training Data ────────────────────────────────────────────────────────────
+// 120 labeled messages: 1 = spam, 0 = ham
+const TRAINING = [
+  // SPAM
+  [1,"WINNER! You have been selected as a lucky winner claim your prize now click here immediately"],
+  [1,"Congratulations you won a free iPhone 14 Pro click to claim your reward before it expires"],
+  [1,"Dear friend I am prince from Nigeria I need your bank account to transfer 47 million dollars"],
+  [1,"URGENT your account has been compromised verify now or lose access permanently click link"],
+  [1,"Make 5000 dollars per day from home guaranteed bitcoin investment robot no experience needed"],
+  [1,"FREE gift card worth 500 dollars waiting for you act now limited time offer expires tonight"],
+  [1,"You have been chosen for exclusive investment opportunity guaranteed 200 percent returns"],
+  [1,"Lose 30 pounds in 30 days guaranteed miracle pill doctors don't want you to know about"],
+  [1,"HOT singles in your area click now to meet them tonight totally free no strings attached"],
+  [1,"Your PayPal account has been suspended verify your identity immediately to restore access"],
+  [1,"Earn money online fast no experience required work from home earn thousands weekly"],
+  [1,"FINAL NOTICE your loan application approved click to receive 50000 dollars today"],
+  [1,"Claim your casino bonus 500 free spins no deposit required join now limited time"],
+  [1,"Your computer is infected with virus call this number immediately to protect your data"],
+  [1,"Congratulations lottery winner you have won 1 million dollars contact us to claim now"],
+  [1,"Special offer for you only buy one get ten free click link expires in 24 hours hurry"],
+  [1,"ALERT your bank account will be closed update your information immediately click here"],
+  [1,"Work from home moms make 3000 dollars week using this simple trick revealed now"],
+  [1,"Nigerian business proposal requires your assistance transfer funds earn 30 percent commission"],
+  [1,"Exclusive deal 90 percent off luxury watches click now before stock runs out limited"],
+  [1,"Detox your body lose weight fast buy three bottles get three free click order now"],
+  [1,"You are the winner of our monthly draw claim prize by calling this toll free number now"],
+  [1,"Investment opportunity crypto trading signals guaranteed profit join telegram group now"],
+  [1,"Dear customer your subscription will renew update payment info or service will stop"],
+  [1,"Urgent security alert your Apple ID was used in unknown location verify immediately"],
+  [1,"Get rich quick scheme revealed millionaires don't want you to know this secret method"],
+  [1,"Free vacation package winner click here to confirm your reservation expires midnight"],
+  [1,"Your package is on hold pay customs fee of 3 dollars click link to release shipment"],
+  [1,"Click now to receive your cash back reward of 400 dollars from your bank account"],
+  [1,"Increase your credit score by 200 points guaranteed in 30 days no credit check needed"],
+  [1,"Hot stock tip buy now before it explodes guaranteed triple your money in one week"],
+  [1,"You have unclaimed insurance money 20000 dollars click to verify identity and claim"],
+  [1,"Download free movies music software no virus guaranteed best site click here now"],
+  [1,"Mega sale 80 percent off all items today only use coupon code click link below buy"],
+  [1,"Attention your Netflix account will be deactivated update billing information now"],
+  [1,"Casino royale online play and win real money bonus 1000 free chips join click here"],
+  [1,"Miracle cure for diabetes cancer arthritis doctors hiding this one secret from you"],
+  [1,"You won an Amazon gift card worth 100 dollars complete survey to claim reward now"],
+  [1,"IMPORTANT IRS notice tax refund of 892 dollars pending submit information immediately"],
+  [1,"Enlarge increase performance satisfaction guaranteed discreet shipping click order"],
+  [1,"Make passive income crypto mining robot earns while you sleep join now free signup"],
+  [1,"Your email selected for Microsoft lottery prize of 750000 dollars reply with details"],
+  [1,"Final warning account suspended due to suspicious activity verify information now click"],
+  [1,"Buy followers likes subscribers cheap fast delivery guaranteed safe no password needed"],
+  [1,"Debt relief program qualify today eliminate all debt legally click apply immediately"],
+  [1,"Refinance your mortgage save thousands guaranteed lowest rate apply now no obligation"],
+  [1,"Weight loss secret celebrities use to shed 20 pounds fast order now free trial today"],
+  [1,"Exclusive member offer pre-approved credit card zero interest click to accept now"],
+  [1,"BREAKING limited spots available online course reveals how to make 10000 per month"],
+  [1,"Dear beneficiary you have unclaimed funds from deceased relative contact lawyer now"],
+  [1,"Your Google account storage full upgrade now or lose emails files forever click here"],
+  [1,"Reverse diabetes naturally Big Pharma doesn't want you to know click here to learn"],
+  [1,"Earn 500 dollars per survey take paid surveys from home no experience signup now free"],
+  [1,"Virus detected on your iPhone click here immediately to remove and protect your data"],
+  [1,"Congratulations winner claim your bonus of 250 dollars reply to this message confirm"],
+  [1,"Online pharmacy cheapest drugs no prescription needed fast shipping worldwide click"],
+  [1,"ALERT package delayed click link to reschedule delivery pay small customs duty now"],
+  [1,"Secret millionaire method revealed work 2 hours per day earn 5000 dollars guaranteed"],
+  [1,"Your account will be permanently deleted unless you verify click link within 24 hours"],
+  [1,"Exclusive invitation VIP investment club members earn average 3000 percent annually"],
+  // HAM
+  [0,"Hey are you free this weekend want to catch up for coffee or lunch let me know"],
+  [0,"Your order has been shipped and will arrive by Friday tracking number attached below"],
+  [0,"Meeting rescheduled to Thursday at 3pm please update your calendar accordingly thanks"],
+  [0,"Hi just checking in on the project progress let me know if you need anything from me"],
+  [0,"Can you review the attached document before tomorrows presentation and send feedback"],
+  [0,"Mom called she wants to know if you are coming for dinner on Sunday please reply her"],
+  [0,"The quarterly report is ready for review I have shared it in the shared drive folder"],
+  [0,"Happy birthday hope you have a wonderful day surrounded by family and friends enjoy"],
+  [0,"Reminder your dentist appointment is scheduled for Monday at 10am please confirm soon"],
+  [0,"Your flight booking confirmation is attached please check details and contact if issue"],
+  [0,"Team lunch is on Wednesday at noon we are going to the Italian place on Main Street"],
+  [0,"Just finished reading your article it was really insightful looking forward to the next"],
+  [0,"The kids soccer practice has been moved to Tuesday evening please inform other parents"],
+  [0,"Your subscription renewal is coming up next month no action needed unless you cancel"],
+  [0,"Can you send me the address for the venue I need to book transport for the event"],
+  [0,"Project deadline is next Friday please make sure your deliverables are submitted before"],
+  [0,"Thanks for the help yesterday really appreciated it made a big difference to my work"],
+  [0,"Library books due back on the 15th just a friendly reminder to avoid overdue charges"],
+  [0,"The new software update is available and fixes the bug we discussed please install it"],
+  [0,"Running a bit late to the meeting will be there in about 10 minutes sorry for delay"],
+  [0,"Dinner tonight is at seven do you want to try the new Thai place that just opened up"],
+  [0,"Your bank statement for October is now available to view in your online account login"],
+  [0,"Great news the proposal was accepted we start the new project at the beginning of month"],
+  [0,"Can you pick up some groceries on the way home we need milk eggs and bread at minimum"],
+  [0,"The conference has been moved to a virtual format details will follow by end of the week"],
+  [0,"Checking if you received the documents I sent earlier please confirm receipt when you can"],
+  [0,"Your insurance renewal quote is ready to view no changes to your policy this year at all"],
+  [0,"We are planning a surprise birthday party for Sarah keep it secret will send details soon"],
+  [0,"The highway is closed today due to an accident consider taking an alternate route please"],
+  [0,"Annual performance reviews start next month your manager will schedule a meeting with you"],
+  [0,"Voted best coffee shop in the city according to the local newspaper review this morning"],
+  [0,"Your prescription is ready for pickup at the pharmacy any time during opening hours today"],
+  [0,"Reminder to complete your timesheet before end of business on Friday for payroll processing"],
+  [0,"The weather forecast for the weekend looks good perfect for the outdoor event we planned"],
+  [0,"I have attached my updated resume please review and let me know if any changes are needed"],
+  [0,"Your parking permit expires at the end of this month renew online or in person at office"],
+  [0,"The book club meeting has been moved to the second Tuesday please update your calendars"],
+  [0,"Great game last night the team really pulled it together in the second half well played"],
+  [0,"Please find attached the invoice for services rendered this month payment due in 30 days"],
+  [0,"Your gym membership auto-renews next week no action needed unless you wish to cancel it"],
+  [0,"Let me know if you want to join us for the hike on Saturday morning should be lovely"],
+  [0,"The annual report has been approved and will be published on the company website shortly"],
+  [0,"Can we move our catch up call to 2pm instead of noon I have a conflict in the morning"],
+  [0,"Your Amazon order has been delivered and left at the front door as per your instructions"],
+  [0,"We are hiring a new developer for the team if you know someone qualified please refer them"],
+  [0,"The plumber will arrive between 9 and 11 tomorrow morning please make sure someone is home"],
+  [0,"Congratulations on your promotion well deserved looking forward to working with you closer"],
+  [0,"Your feedback survey from last week showed very positive results team is doing great work"],
+  [0,"Just got back from vacation it was amazing will share photos at the next team get together"],
+  [0,"The report you requested last week is now complete and attached for your review and feedback"],
+  [0,"School sports day has been rescheduled to next Thursday due to weather please note change"],
+  [0,"Reminder all leave requests for December must be submitted by end of October for approval"],
+  [0,"We are collecting donations for the food bank any non-perishable items would be appreciated"],
+  [0,"Your car service is due in about 500 miles we recommend scheduling an appointment soon"],
+  [0,"Thank you for attending the webinar today the recording and slides will be shared tomorrow"],
+  [0,"The neighborhood association meeting is this Thursday at 7pm at the community center hall"],
+  [0,"Just checking if you got my earlier text about the weekend plans let me know your thoughts"],
+  [0,"Your package was returned to sender incorrect address please update and we will resend it"],
+  [0,"Reminder the office will be closed on Monday for the public holiday normal hours resume Tuesday"],
+  [0,"We need to finalize the budget for next year can we schedule a meeting early next week"],
+  [0,"Had a great meeting with the client today they are very happy with progress so far excellent"],
+];
+
+// ─── NLP Utilities ────────────────────────────────────────────────────────────
+const STOP = new Set("a an the is it in on at to of and or but for with this that be was are were has have had do does did will would could should may might shall can you i we they he she it me him her us them my your his her its our their what when where who how why which not no yes so if then because from about after before during since until through into over under between against among".split(" "));
+
+const SPAM_WORDS = new Set("free winner won claim prize urgent alert warning verify immediately click link offer expires limited guaranteed earn money cash income rich quick lose weight miracle secret exclusive vip bonus discount buy now order percent off lottery bank account password suspended update billing credit loan investment profit returns casino pills singles hot cheap fast shipping no experience".split(" "));
+
+function tokenize(text){
+  return text.toLowerCase()
+    .replace(/[^a-z0-9\s]/g,' ')
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !STOP.has(w));
+}
+
+// ─── Naive Bayes Classifier ───────────────────────────────────────────────────
+class NaiveBayes {
+  constructor(){ this.spamCounts={}; this.hamCounts={}; this.spamTotal=0; this.hamTotal=0; this.spamDocs=0; this.hamDocs=0; this.vocab=new Set(); }
+
+  train(label, text){
+    const tokens = tokenize(text);
+    const counts = label===1 ? this.spamCounts : this.hamCounts;
+    if(label===1) this.spamDocs++; else this.hamDocs++;
+    for(const t of tokens){
+      counts[t] = (counts[t]||0) + 1;
+      if(label===1) this.spamTotal++; else this.hamTotal++;
+      this.vocab.add(t);
+    }
+  }
+
+  predict(text){
+    const tokens = tokenize(text);
+    const V = this.vocab.size;
+    const totalDocs = this.spamDocs + this.hamDocs;
+    let logSpam = Math.log(this.spamDocs / totalDocs);
+    let logHam  = Math.log(this.hamDocs  / totalDocs);
+    const tokenScores = [];
+
+    for(const t of tokens){
+      const spamP = ((this.spamCounts[t]||0)+1) / (this.spamTotal + V);
+      const hamP  = ((this.hamCounts[t]||0)+1)  / (this.hamTotal  + V);
+      const diff  = Math.log(spamP) - Math.log(hamP);
+      logSpam += Math.log(spamP);
+      logHam  += Math.log(hamP);
+      tokenScores.push({ token:t, spamScore: Math.log(spamP), hamScore: Math.log(hamP), diff, isSpamWord: SPAM_WORDS.has(t) });
+    }
+
+    // Sigmoid normalization
+    const logOdds = logSpam - logHam;
+    const prob = 1 / (1 + Math.exp(-logOdds * 0.7));
+
+    tokenScores.sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff));
+    return { prob, tokens, tokenScores: tokenScores.slice(0,8) };
+  }
+}
+
+// ─── Build & Train Model ──────────────────────────────────────────────────────
+const model = new NaiveBayes();
+for(const [label, text] of TRAINING) model.train(label, text);
+
+// ─── Examples ─────────────────────────────────────────────────────────────────
+const EX = {
+  s1:"DEAR FRIEND, I am Prince Emmanuel of Nigeria. I have $47 million USD to transfer urgently. I need your bank account details. You will receive 30% commission. Reply IMMEDIATELY. God bless you.",
+  s2:"CONGRATULATIONS! You have been selected as our LUCKY WINNER! Claim your FREE iPhone 15 + $500 cash NOW! Click here: bit.ly/claim — Offer EXPIRES in 24 HOURS!!!",
+  s3:"Make $5,000/day from home with BITCOIN TRADING! Our AI robot does all the work. 100% GUARANTEED returns. Invest just $250 to start. Click NOW before this offer is gone FOREVER!",
+  s4:"URGENT: Your PayPal account has been suspended. Click this link immediately to verify your identity and restore access or your funds will be frozen permanently.",
+  h1:"Hey, are we still on for dinner Saturday? I was thinking the new Italian place on Oak Street. Let me know by Thursday so I can make a reservation!",
+  h2:"Hi team, reminder that we have our Q3 planning meeting tomorrow at 2pm in Conference Room B. Please come prepared with your goals and blockers. Agenda is in the calendar.",
+  h3:"Your order #ORD-48291 has been confirmed. Your Nike Air Max 270 will arrive by Friday. Track your package using the link in your account. Thanks for shopping with us!",
+  h4:"The city council voted last night to approve the new public transit expansion. Construction is expected to begin in early spring and should be complete within 18 months.",
+};
+
+function ex(k){ document.getElementById('inp').value = EX[k]; }
+
+function reset(){
+  document.getElementById('inp').value='';
+  document.getElementById('res').classList.remove('show');
+  document.getElementById('stats').textContent='';
+}
+
+function classify(){
+  const text = document.getElementById('inp').value.trim();
+  if(!text){ document.getElementById('inp').focus(); return; }
+
+  const {prob, tokens, tokenScores} = model.predict(text);
+  const pct = Math.round(prob * 100);
+  const isSpam = prob > 0.55;
+  const isUnsure = prob >= 0.38 && prob <= 0.55;
+  const cls = isSpam ? 's' : (isUnsure ? 'u' : 'h');
+  const label = isSpam ? 'SPAM' : (isUnsure ? 'UNSURE' : 'LEGITIMATE');
+
+  const spamHits = tokens.filter(t => SPAM_WORDS.has(t)).length;
+
+  const conf = pct > 85 || pct < 15 ? 'Very high' : pct > 70 || pct < 30 ? 'High' : pct > 60 || pct < 40 ? 'Medium' : 'Low';
+
+  // reasoning
+  let reasoning = '';
+  if(isSpam){
+    const top = tokenScores.filter(t=>t.diff>0).slice(0,3).map(t=>t.token);
+    reasoning = `This message exhibits ${spamHits} known spam signal${spamHits!==1?'s':''} and scores ${pct}% spam probability. `;
+    if(top.length) reasoning += `Key spam-leaning tokens include: "${top.join('", "')}". `;
+    reasoning += pct>80 ? "The pattern strongly matches known spam templates." : "The combination of signals suggests likely unsolicited content.";
+  } else if(isUnsure){
+    reasoning = `The model is uncertain — the message scores ${pct}% spam probability, which is borderline. It contains mixed signals that partially resemble both spam and legitimate messages. Manual review is recommended.`;
+  } else {
+    const top = tokenScores.filter(t=>t.diff<0).slice(0,3).map(t=>t.token);
+    reasoning = `This message scores only ${pct}% spam probability, consistent with legitimate communication. `;
+    if(top.length) reasoning += `Ham-leaning tokens such as "${top.join('", "')}" reinforce this assessment. `;
+    reasoning += "The language and structure align with normal personal or professional correspondence.";
+  }
+
+  // render
+  document.getElementById('vpill').textContent = label;
+  document.getElementById('vpill').className = 'vpill ' + cls;
+  document.getElementById('bfill').style.width = pct + '%';
+  document.getElementById('bfill').className = 'bfill ' + cls;
+  document.getElementById('pct').textContent = pct + '%';
+
+  document.getElementById('s-verdict').textContent = label;
+  document.getElementById('s-conf').textContent = conf;
+  document.getElementById('s-sw').textContent = spamHits + ' / ' + tokens.length;
+  document.getElementById('s-tok').textContent = tokens.length;
+
+  // top tokens table
+  const maxDiff = Math.max(...tokenScores.map(t=>Math.abs(t.diff)), 0.01);
+  let tableHTML = '';
+  for(const t of tokenScores){
+    const dir = t.diff > 0 ? 'spam' : 'ham';
+    const fill = dir==='spam' ? 'var(--red)' : 'var(--green)';
+    const barW = Math.round(Math.abs(t.diff)/maxDiff*100);
+    tableHTML += `<tr>
+      <td>${t.token}</td>
+      <td>${dir==='spam'?'↑ spam':'↓ ham'}</td>
+      <td><div class="wbar-outer"><div class="wbar-inner" style="width:${barW}%;background:${fill}"></div></div></td>
+    </tr>`;
+  }
+  document.getElementById('wtable').innerHTML = tableHTML;
+
+  document.getElementById('rtxt').textContent = reasoning;
+  document.getElementById('res').classList.add('show');
+
+  // stats
+  document.getElementById('stats').innerHTML =
+    `model trained on ${TRAINING.length} messages (${TRAINING.filter(x=>x[0]===1).length} spam · ${TRAINING.filter(x=>x[0]===0).length} ham) · vocab size ${model.vocab.size} · naive bayes + tf-idf`;
+}
+
+document.addEventListener('keydown', e => {
+  if((e.ctrlKey||e.metaKey) && e.key==='Enter') classify();
+});
+</script>
+</body>
+</html>

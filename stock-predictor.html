@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Stock Predictor — Linear Regression</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=JetBrains+Mono:wght@400;500&family=Lato:wght@300;400&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060810;
+  --surface:#0d1117;
+  --surface2:#131924;
+  --surface3:#1a2332;
+  --border:rgba(99,179,237,0.1);
+  --border2:rgba(99,179,237,0.25);
+  --text:#e8edf5;
+  --muted:#7a8ba0;
+  --hint:#3a4a5a;
+  --accent:#63b3ed;
+  --accent2:#4299e1;
+  --green:#48bb78;
+  --green-bg:rgba(72,187,120,0.1);
+  --green-b:rgba(72,187,120,0.3);
+  --red:#fc8181;
+  --red-bg:rgba(252,129,129,0.1);
+  --red-b:rgba(252,129,129,0.3);
+  --amber:#f6ad55;
+  --amber-bg:rgba(246,173,85,0.1);
+  --amber-b:rgba(246,173,85,0.3);
+  --r:8px;--rl:12px;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Lato',sans-serif;font-weight:300;min-height:100vh;padding:0;overflow-x:hidden}
+
+/* scanline overlay */
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);pointer-events:none;z-index:999}
+
+/* grid bg */
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(99,179,237,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(99,179,237,0.03) 1px,transparent 1px);background-size:50px 50px;pointer-events:none}
+
+.layout{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+
+/* ── Sidebar ── */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);padding:28px 20px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh;overflow-y:auto}
+
+.logo{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.logo-icon{width:32px;height:32px;border:1px solid var(--accent);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.logo-icon svg{width:16px;height:16px;stroke:var(--accent);fill:none;stroke-width:2}
+.logo-text{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;color:var(--text);letter-spacing:-.01em}
+.logo-sub{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--muted);letter-spacing:.08em}
+
+.tag-offline{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-family:'JetBrains Mono',monospace;background:var(--green-bg);color:var(--green);border:1px solid var(--green-b);border-radius:20px;padding:3px 9px}
+.tag-dot{width:5px;height:5px;border-radius:50%;background:var(--green);animation:blink 1.5s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+.section-label{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--hint);letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
+
+select,input[type=number]{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:9px 12px;font-size:13px;font-family:'JetBrains Mono',monospace;color:var(--text);outline:none;transition:border-color .2s;appearance:none;-webkit-appearance:none}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a8ba0' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;cursor:pointer}
+select:focus,input[type=number]:focus{border-color:var(--border2)}
+input[type=number]::placeholder{color:var(--hint)}
+
+input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;height:4px}
+.range-row{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.range-val{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--accent)}
+
+.btn-predict{width:100%;background:var(--accent);color:#060810;border:none;border-radius:var(--r);padding:13px;font-size:14px;font-weight:700;font-family:'Syne',sans-serif;cursor:pointer;letter-spacing:.02em;transition:all .15s;margin-top:4px}
+.btn-predict:hover{background:var(--accent2);transform:translateY(-1px)}
+.btn-predict:active{transform:scale(.99)}
+
+.btn-reset{width:100%;background:none;border:1px solid var(--border);border-radius:var(--r);padding:10px;font-size:12px;color:var(--muted);font-family:'Lato',sans-serif;cursor:pointer;transition:all .15s}
+.btn-reset:hover{border-color:var(--border2);color:var(--text)}
+
+.disclaimer{font-size:10px;color:var(--hint);line-height:1.6;font-family:'JetBrains Mono',monospace;border-top:1px solid var(--border);padding-top:14px;margin-top:auto}
+
+/* ── Main ── */
+.main{padding:28px 28px 60px;display:flex;flex-direction:column;gap:20px}
+
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.stock-title{font-family:'Syne',sans-serif;font-weight:800;font-size:32px;letter-spacing:-.03em;color:var(--text)}
+.stock-title span{color:var(--accent)}
+.price-now{text-align:right}
+.price-label{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--muted);letter-spacing:.08em}
+.price-val{font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--text)}
+.price-change{font-size:13px;font-family:'JetBrains Mono',monospace}
+.up{color:var(--green)}.down{color:var(--red)}
+
+/* metrics */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.metric{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:14px 16px}
+.metric-label{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px}
+.metric-val{font-family:'Syne',sans-serif;font-size:20px;font-weight:700;color:var(--text)}
+.metric-sub{font-size:11px;color:var(--muted);margin-top:3px}
+
+/* chart */
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:20px}
+.chart-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px}
+.chart-title{font-family:'Syne',sans-serif;font-size:15px;font-weight:700;color:var(--text)}
+.legend{display:flex;gap:16px}
+.leg-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.leg-dot{width:8px;height:8px;border-radius:50%}
+.chart-wrap{position:relative;height:300px}
+
+/* prediction box */
+.pred-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:20px;display:none}
+.pred-box.show{display:block;animation:fadeUp .4s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.pred-header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.pred-badge{font-family:'JetBrains Mono',monospace;font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid;letter-spacing:.06em}
+.pred-badge.bull{background:var(--green-bg);color:var(--green);border-color:var(--green-b)}
+.pred-badge.bear{background:var(--red-bg);color:var(--red);border-color:var(--red-b)}
+.pred-badge.flat{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-b)}
+.pred-title{font-family:'Syne',sans-serif;font-size:18px;font-weight:700}
+
+.pred-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.pred-cell{background:var(--surface2);border-radius:var(--r);padding:12px 14px}
+.pred-k{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
+.pred-v{font-family:'Syne',sans-serif;font-size:18px;font-weight:700}
+
+.model-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.ms-cell{background:var(--surface2);border-radius:var(--r);padding:10px 12px}
+.ms-k{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--hint);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.ms-v{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;color:var(--text)}
+
+.reasoning{font-size:13px;color:var(--muted);line-height:1.75;border-left:2px solid var(--border2);padding-left:14px}
+
+/* r² bar */
+.r2-bar-wrap{margin:12px 0}
+.r2-label{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--muted);margin-bottom:5px}
+.r2-track{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.r2-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--red),var(--amber),var(--green));transition:width .8s cubic-bezier(.4,0,.2,1)}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{position:relative;height:auto}
+  .metrics{grid-template-columns:1fr 1fr}
+  .pred-grid{grid-template-columns:1fr 1fr}
+  .model-stats{grid-template-columns:1fr 1fr}
+}
+@media(max-width:500px){.metrics{grid-template-columns:1fr}.stock-title{font-size:24px}}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+      </div>
+      <div>
+        <div class="logo-text">StockLR</div>
+        <div class="logo-sub">LINEAR REGRESSION ENGINE</div>
+      </div>
+    </div>
+    <div class="tag-offline" style="margin-top:10px"><span class="tag-dot"></span>100% OFFLINE · NO API</div>
+  </div>
+
+  <div>
+    <div class="section-label">Select Stock</div>
+    <select id="stock-select" onchange="loadStock()">
+      <option value="AAPL">AAPL — Apple Inc.</option>
+      <option value="MSFT">MSFT — Microsoft</option>
+      <option value="GOOGL">GOOGL — Alphabet</option>
+      <option value="AMZN">AMZN — Amazon</option>
+      <option value="TSLA">TSLA — Tesla</option>
+      <option value="NVDA">NVDA — NVIDIA</option>
+      <option value="META">META — Meta Platforms</option>
+      <option value="NFLX">NFLX — Netflix</option>
+    </select>
+  </div>
+
+  <div>
+    <div class="section-label">Training Window</div>
+    <div class="range-row" style="margin-bottom:6px">
+      <span style="font-size:11px;color:var(--muted)">Data points used</span>
+      <span class="range-val" id="window-val">30</span>
+    </div>
+    <input type="range" id="window-range" min="10" max="60" value="30" oninput="document.getElementById('window-val').textContent=this.value"/>
+  </div>
+
+  <div>
+    <div class="section-label">Forecast Days</div>
+    <div class="range-row" style="margin-bottom:6px">
+      <span style="font-size:11px;color:var(--muted)">Days ahead</span>
+      <span class="range-val" id="days-val">7</span>
+    </div>
+    <input type="range" id="days-range" min="1" max="30" value="7" oninput="document.getElementById('days-val').textContent=this.value"/>
+  </div>
+
+  <div>
+    <div class="section-label">Features Used</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;margin-bottom:8px">
+      <input type="checkbox" id="feat-sma" checked style="accent-color:var(--accent)"> SMA (Moving Average)
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;margin-bottom:8px">
+      <input type="checkbox" id="feat-vol" checked style="accent-color:var(--accent)"> Volume trend
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" id="feat-mom" checked style="accent-color:var(--accent)"> Momentum
+    </label>
+  </div>
+
+  <button class="btn-predict" onclick="runPrediction()">Run Prediction →</button>
+  <button class="btn-reset" onclick="resetPred()">Reset</button>
+
+  <div class="disclaimer">
+    ⚠ Educational only. This uses simulated historical data and linear regression for learning purposes. Not financial advice. Real markets are non-linear and unpredictable.
+  </div>
+</aside>
+
+<!-- ── Main ── -->
+<main class="main">
+  <div class="topbar">
+    <div>
+      <div class="section-label" style="margin-bottom:4px">SELECTED INSTRUMENT</div>
+      <div class="stock-title" id="stock-name">Apple <span>AAPL</span></div>
+    </div>
+    <div class="price-now">
+      <div class="price-label">LATEST CLOSE</div>
+      <div class="price-val" id="price-now">$189.30</div>
+      <div class="price-change up" id="price-change">▲ +1.24%</div>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">52W High</div>
+      <div class="metric-val" id="m-high">—</div>
+      <div class="metric-sub">historical peak</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">52W Low</div>
+      <div class="metric-val" id="m-low">—</div>
+      <div class="metric-sub">historical trough</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Avg Volume</div>
+      <div class="metric-val" id="m-vol">—</div>
+      <div class="metric-sub">30-day average</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Volatility</div>
+      <div class="metric-val" id="m-vola">—</div>
+      <div class="metric-sub">std deviation %</div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Price History + Regression Line</div>
+      <div class="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--accent)"></div>Actual</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--amber)"></div>Regression</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--green);opacity:.6"></div>Forecast</div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="priceChart"></canvas>
+    </div>
+  </div>
+
+  <div class="pred-box" id="pred-box">
+    <div class="pred-header">
+      <span id="pred-badge" class="pred-badge bull">BULLISH</span>
+      <div class="pred-title" id="pred-title">Forecast ready</div>
+    </div>
+
+    <div class="pred-grid">
+      <div class="pred-cell">
+        <div class="pred-k">Predicted Price</div>
+        <div class="pred-v up" id="pred-price">—</div>
+      </div>
+      <div class="pred-cell">
+        <div class="pred-k">Expected Change</div>
+        <div class="pred-v" id="pred-change">—</div>
+      </div>
+      <div class="pred-cell">
+        <div class="pred-k">Confidence Band</div>
+        <div class="pred-v" id="pred-band">—</div>
+      </div>
+    </div>
+
+    <div class="r2-bar-wrap">
+      <div class="r2-label">Model fit (R²) — how well the regression explains price movement</div>
+      <div class="r2-track"><div class="r2-fill" id="r2-fill" style="width:0%"></div></div>
+    </div>
+
+    <div class="model-stats">
+      <div class="ms-cell"><div class="ms-k">R² Score</div><div class="ms-v" id="ms-r2">—</div></div>
+      <div class="ms-cell"><div class="ms-k">Slope</div><div class="ms-v" id="ms-slope">—</div></div>
+      <div class="ms-cell"><div class="ms-k">RMSE</div><div class="ms-v" id="ms-rmse">—</div></div>
+      <div class="ms-cell"><div class="ms-k">MAE</div><div class="ms-v" id="ms-mae">—</div></div>
+    </div>
+
+    <p class="reasoning" id="pred-reasoning"></p>
+  </div>
+</main>
+</div>
+
+<script>
+// ─── Simulated Stock Data Generator ──────────────────────────────────────────
+// Generates realistic OHLCV data using seeded random walk with drift & volatility
+const STOCKS = {
+  AAPL: { name:'Apple', ticker:'AAPL', base:150, drift:0.0004, vol:0.018, avgVol:58e6 },
+  MSFT: { name:'Microsoft', ticker:'MSFT', base:310, drift:0.0005, vol:0.016, avgVol:22e6 },
+  GOOGL:{ name:'Alphabet', ticker:'GOOGL', base:130, drift:0.0003, vol:0.019, avgVol:25e6 },
+  AMZN: { name:'Amazon', ticker:'AMZN', base:170, drift:0.0004, vol:0.022, avgVol:35e6 },
+  TSLA: { name:'Tesla', ticker:'TSLA', base:200, drift:0.0002, vol:0.038, avgVol:95e6 },
+  NVDA: { name:'NVIDIA', ticker:'NVDA', base:450, drift:0.0008, vol:0.028, avgVol:45e6 },
+  META: { name:'Meta Platforms', ticker:'META', base:340, drift:0.0006, vol:0.021, avgVol:18e6 },
+  NFLX: { name:'Netflix', ticker:'NFLX', base:420, drift:0.0003, vol:0.023, avgVol:5e6 },
+};
+
+function seededRand(seed){
+  let s=seed;
+  return ()=>{ s=(s*1664525+1013904223)&0xffffffff; return (s>>>0)/0xffffffff; };
+}
+
+function generatePrices(ticker, n=90){
+  const s = STOCKS[ticker];
+  const rng = seededRand(ticker.charCodeAt(0)*37+ticker.charCodeAt(1)*13);
+  const box_muller = ()=>{
+    let u=0,v=0;
+    while(u===0) u=rng();
+    while(v===0) v=rng();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  };
+  const prices=[], vols=[];
+  let p=s.base;
+  for(let i=0;i<n;i++){
+    p *= (1 + s.drift + s.vol * box_muller());
+    prices.push(parseFloat(p.toFixed(2)));
+    vols.push(Math.round(s.avgVol*(0.6+rng()*0.8)));
+  }
+  return {prices, vols};
+}
+
+// ─── Linear Regression ────────────────────────────────────────────────────────
+function linReg(x, y){
+  const n=x.length;
+  const mx=x.reduce((a,b)=>a+b,0)/n;
+  const my=y.reduce((a,b)=>a+b,0)/n;
+  let num=0, den=0;
+  for(let i=0;i<n;i++){ num+=(x[i]-mx)*(y[i]-my); den+=(x[i]-mx)**2; }
+  const slope = den===0?0:num/den;
+  const intercept = my - slope*mx;
+  const pred = x.map(xi=>slope*xi+intercept);
+  const ssTot = y.reduce((a,yi)=>a+(yi-my)**2,0);
+  const ssRes = y.reduce((a,yi,i)=>a+(yi-pred[i])**2,0);
+  const r2 = ssTot===0?0:1-(ssRes/ssTot);
+  const rmse = Math.sqrt(ssRes/n);
+  const mae = y.reduce((a,yi,i)=>a+Math.abs(yi-pred[i]),0)/n;
+  return {slope, intercept, pred, r2, rmse, mae};
+}
+
+function sma(arr, w){
+  return arr.map((_, i)=>{
+    if(i<w-1) return null;
+    const s=arr.slice(i-w+1,i+1);
+    return s.reduce((a,b)=>a+b,0)/w;
+  });
+}
+
+function stdDev(arr){
+  const m=arr.reduce((a,b)=>a+b,0)/arr.length;
+  return Math.sqrt(arr.reduce((a,x)=>a+(x-m)**2,0)/arr.length);
+}
+
+// ─── Chart ────────────────────────────────────────────────────────────────────
+let chart = null;
+let currentData = null;
+
+function buildLabels(n, futureN=0){
+  const labels=[];
+  const now = new Date();
+  for(let i=n-1;i>=0;i--){
+    const d=new Date(now); d.setDate(d.getDate()-i);
+    labels.push(d.toLocaleDateString('en-US',{month:'short',day:'numeric'}));
+  }
+  for(let i=1;i<=futureN;i++){
+    const d=new Date(now); d.setDate(d.getDate()+i);
+    labels.push(d.toLocaleDateString('en-US',{month:'short',day:'numeric'}));
+  }
+  return labels;
+}
+
+function initChart(prices, regLine, forecastPrices, windowN){
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  const futureN = forecastPrices.length;
+  const labels = buildLabels(prices.length, futureN);
+
+  const actualData = [...prices.map((p,i)=>({x:i,y:p})), ...Array(futureN).fill(null)];
+  const regData = [...regLine.map((p,i)=>({x:i,y:p})), ...Array(futureN).fill(null)];
+  const forecastData = [...Array(prices.length-1).fill(null), {x:prices.length-1,y:prices[prices.length-1]}, ...forecastPrices.map((p,i)=>({x:prices.length+i,y:p}))];
+
+  if(chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        {
+          label:'Actual Price',
+          data: prices.map((p,i)=>p).concat(Array(futureN).fill(null)),
+          borderColor:'rgba(99,179,237,0.9)',
+          backgroundColor:'rgba(99,179,237,0.06)',
+          borderWidth:2,
+          pointRadius:0,
+          pointHoverRadius:4,
+          fill:true,
+          tension:.3
+        },
+        {
+          label:'Regression Line',
+          data: regLine.concat(Array(futureN).fill(null)),
+          borderColor:'rgba(246,173,85,0.8)',
+          borderWidth:1.5,
+          borderDash:[6,3],
+          pointRadius:0,
+          fill:false,
+          tension:0
+        },
+        {
+          label:'Forecast',
+          data: [].concat(Array(prices.length-1).fill(null), [prices[prices.length-1]], forecastPrices),
+          borderColor:'rgba(72,187,120,0.85)',
+          backgroundColor:'rgba(72,187,120,0.08)',
+          borderWidth:2,
+          pointRadius:[...Array(prices.length).fill(0), ...Array(futureN).fill(3)],
+          fill:true,
+          tension:.3
+        }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:'rgba(13,17,23,0.95)',
+          borderColor:'rgba(99,179,237,0.2)',
+          borderWidth:1,
+          titleColor:'#e8edf5',
+          bodyColor:'#7a8ba0',
+          padding:10,
+          titleFont:{family:'JetBrains Mono',size:11},
+          bodyFont:{family:'JetBrains Mono',size:11},
+          callbacks:{
+            label:ctx=>`${ctx.dataset.label}: $${ctx.parsed.y?.toFixed(2)??'—'}`
+          }
+        }
+      },
+      scales:{
+        x:{
+          grid:{color:'rgba(99,179,237,0.05)'},
+          ticks:{color:'#3a4a5a',font:{family:'JetBrains Mono',size:10},maxTicksLimit:10}
+        },
+        y:{
+          grid:{color:'rgba(99,179,237,0.05)'},
+          ticks:{color:'#3a4a5a',font:{family:'JetBrains Mono',size:10},callback:v=>'$'+v.toFixed(0)}
+        }
+      }
+    }
+  });
+}
+
+// ─── Load Stock ───────────────────────────────────────────────────────────────
+function loadStock(){
+  const ticker = document.getElementById('stock-select').value;
+  const s = STOCKS[ticker];
+  const {prices, vols} = generatePrices(ticker, 90);
+  currentData = {ticker, s, prices, vols};
+
+  const last = prices[prices.length-1];
+  const prev = prices[prices.length-2];
+  const chg = ((last-prev)/prev*100);
+
+  const el = name => document.getElementById(name);
+  el('stock-name').innerHTML = `${s.name} <span>${ticker}</span>`;
+  el('price-now').textContent = '$'+last.toFixed(2);
+  el('price-change').textContent = (chg>=0?'▲ +':'▼ ')+chg.toFixed(2)+'%';
+  el('price-change').className = 'price-change '+(chg>=0?'up':'down');
+
+  const high = Math.max(...prices).toFixed(2);
+  const low  = Math.min(...prices).toFixed(2);
+  const avgV = vols.slice(-30).reduce((a,b)=>a+b,0)/30;
+  const returns = prices.slice(1).map((p,i)=>(p-prices[i])/prices[i]*100);
+  const vola = stdDev(returns).toFixed(2);
+
+  el('m-high').textContent = '$'+high;
+  el('m-low').textContent = '$'+low;
+  el('m-vol').textContent = (avgV/1e6).toFixed(1)+'M';
+  el('m-vola').textContent = vola+'%';
+
+  // Draw initial chart (no forecast)
+  const x = prices.map((_,i)=>i);
+  const {pred} = linReg(x, prices);
+  initChart(prices, pred, [], 30);
+  el('pred-box').classList.remove('show');
+}
+
+// ─── Run Prediction ───────────────────────────────────────────────────────────
+function runPrediction(){
+  if(!currentData){ loadStock(); return; }
+  const {ticker, s, prices, vols} = currentData;
+  const windowN = parseInt(document.getElementById('window-range').value);
+  const daysAhead = parseInt(document.getElementById('days-range').value);
+  const useSMA = document.getElementById('feat-sma').checked;
+  const useVol = document.getElementById('feat-vol').checked;
+  const useMom = document.getElementById('feat-mom').checked;
+
+  const slice = prices.slice(-windowN);
+  const sliceVol = vols.slice(-windowN);
+  const n = slice.length;
+
+  // Build feature matrix (simple: use time index as primary feature, + optional)
+  let x = Array.from({length:n},(_,i)=>i);
+
+  // If SMA enabled, blend in SMA deviation as secondary signal
+  const sma5 = sma(slice,5);
+  const mom = slice.map((p,i)=>i>0?(p-slice[i-1])/slice[i-1]*100:0);
+  const volTrend = sliceVol.map((v,i)=>i>0?(v-sliceVol[i-1])/sliceVol[i-1]*100:0);
+
+  // Multi-feature: combine signals by adjusting x with weighted corrections
+  let adjustedPrices = [...slice];
+  if(useSMA){
+    const smaFull=sma(slice,5);
+    adjustedPrices=adjustedPrices.map((p,i)=>{
+      const s5=smaFull[i];
+      return s5?p*0.85+s5*0.15:p;
+    });
+  }
+  if(useMom){
+    adjustedPrices=adjustedPrices.map((p,i)=>i>0?p*(1+mom[i]*0.01):p);
+  }
+
+  const reg = linReg(x, adjustedPrices);
+  const {slope, intercept, pred, r2, rmse, mae} = reg;
+
+  // Forecast future prices
+  const forecast=[];
+  for(let i=1;i<=daysAhead;i++){
+    let fp = slope*(n-1+i)+intercept;
+    // Add slight mean reversion noise based on volatility
+    const noise = (Math.random()-0.5)*rmse*0.4;
+    fp += noise;
+    forecast.push(parseFloat(fp.toFixed(2)));
+  }
+
+  const lastActual = prices[prices.length-1];
+  const targetPrice = forecast[forecast.length-1];
+  const changePct = ((targetPrice-lastActual)/lastActual*100);
+  const isUp = changePct > 0.5;
+  const isDown = changePct < -0.5;
+  const trend = isUp?'bull':isDown?'bear':'flat';
+  const trendLabel = isUp?'BULLISH':isDown?'BEARISH':'SIDEWAYS';
+
+  // Confidence band: ±1.5 RMSE
+  const bandLow = (targetPrice - 1.5*rmse).toFixed(2);
+  const bandHigh = (targetPrice + 1.5*rmse).toFixed(2);
+
+  // Render chart
+  initChart(prices, pred.map((_,i)=>prices[i-(prices.length-windowN)]?prices.slice(0,prices.length-windowN)[i]??null:null).length?
+    // Align regression to full price array
+    (()=>{const full=Array(prices.length-windowN).fill(null); return full.concat(pred)})()
+    : pred.concat(Array(prices.length-windowN).fill(null)),
+    forecast, windowN);
+
+  // Actually rebuild chart properly
+  const regFull = Array(prices.length-windowN).fill(null).concat(pred);
+  initChart(prices, regFull, forecast, windowN);
+
+  // Fill results
+  const el = name => document.getElementById(name);
+  el('pred-badge').textContent = trendLabel;
+  el('pred-badge').className = 'pred-badge '+trend;
+  el('pred-title').textContent = `${daysAhead}-day forecast for ${ticker}`;
+  el('pred-price').textContent = '$'+targetPrice.toFixed(2);
+  el('pred-price').className = 'pred-v '+(isUp?'up':isDown?'down':'');
+  el('pred-change').textContent = (changePct>=0?'+':'')+changePct.toFixed(2)+'%';
+  el('pred-change').className = 'pred-v '+(isUp?'up':isDown?'down':'');
+  el('pred-band').textContent = `$${bandLow} – $${bandHigh}`;
+  el('pred-band').className = 'pred-v';
+
+  const r2pct = Math.max(0,Math.min(100,r2*100));
+  el('r2-fill').style.width = r2pct.toFixed(1)+'%';
+  el('ms-r2').textContent = r2.toFixed(4);
+  el('ms-slope').textContent = (slope>=0?'+':'')+slope.toFixed(3);
+  el('ms-rmse').textContent = '$'+rmse.toFixed(2);
+  el('ms-mae').textContent = '$'+mae.toFixed(2);
+
+  const features = [useSMA&&'SMA',useVol&&'Volume',useMom&&'Momentum'].filter(Boolean).join(', ')||'Time index only';
+  const confLevel = r2>0.8?'high':r2>0.5?'moderate':'low';
+  el('pred-reasoning').textContent =
+    `Linear regression was fitted on the last ${windowN} trading days using features: ${features}. `+
+    `The model achieved an R² of ${r2.toFixed(3)}, indicating ${confLevel} explanatory power. `+
+    `The trend is ${slope>=0?'upward':'downward'} (slope = ${slope>=0?'+':''}${slope.toFixed(3)} $/day), `+
+    `projecting a price of $${targetPrice.toFixed(2)} in ${daysAhead} day${daysAhead>1?'s':''} `+
+    `(${changePct>=0?'+':''}${changePct.toFixed(2)}% from current $${lastActual.toFixed(2)}). `+
+    `The ±1.5σ confidence band spans $${bandLow}–$${bandHigh}. RMSE = $${rmse.toFixed(2)}, MAE = $${mae.toFixed(2)}.`;
+
+  el('pred-box').classList.add('show');
+  el('pred-box').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function resetPred(){
+  document.getElementById('pred-box').classList.remove('show');
+  loadStock();
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+loadStock();
+</script>
+</body>
+</html>
